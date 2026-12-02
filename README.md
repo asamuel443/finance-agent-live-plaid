@@ -2,6 +2,10 @@
 
 **A personal budgeting dashboard that pulls live transactions from your bank through Plaid, sorts every purchase into needs, wants or transfers, and scores your spending against the 50/30/20 rule.** It can also email you a summary every evening.
 
+### [▶ Live demo](https://finance-agent-live-plaid.vercel.app)
+
+Runs on generated sample data. No sign-up or bank connection needed.
+
 [![CI](https://github.com/asamuel443/finance-agent-live-plaid/actions/workflows/ci.yml/badge.svg)](https://github.com/asamuel443/finance-agent-live-plaid/actions/workflows/ci.yml)
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6)
 ![Next.js](https://img.shields.io/badge/Next.js-16-000000)
@@ -36,7 +40,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000. With no Plaid keys configured, the app starts in demo mode.
+Open http://localhost:3000. With no Plaid keys configured, the app starts in demo mode, the same as the [live demo](https://finance-agent-live-plaid.vercel.app).
 
 ## Architecture
 
