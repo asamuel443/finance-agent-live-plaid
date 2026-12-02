@@ -7,10 +7,11 @@ export function isDemoMode(): boolean {
 
 const DEMO_TAKE_HOME = 60000;
 
+/** Demo mode always uses a sample income, so real income is never shown next to sample data. */
 export function annualTakeHome(): number {
+  if (isDemoMode()) return DEMO_TAKE_HOME;
   const value = Number(process.env.ANNUAL_TAKE_HOME);
-  if (Number.isFinite(value) && value > 0) return value;
-  return isDemoMode() ? DEMO_TAKE_HOME : 0;
+  return Number.isFinite(value) && value > 0 ? value : 0;
 }
 
 export function reportTimeZone(): string {

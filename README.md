@@ -136,7 +136,7 @@ GitHub Actions runs all three on every push and pull request.
 |---|---|---|
 | `PLAID_CLIENT_ID`, `PLAID_SECRET` | For live data | Plaid credentials. If either is blank, the app runs in demo mode. |
 | `PLAID_ENV` | | `sandbox` (default) or `production` |
-| `ANNUAL_TAKE_HOME` | Yes | Yearly pay after tax. Demo mode defaults to 60,000. |
+| `ANNUAL_TAKE_HOME` | Yes | Yearly pay after tax. Ignored in demo mode, which always uses a sample 60,000. |
 | `RESEND_API_KEY`, `REPORT_FROM_EMAIL`, `REPORT_TO_EMAIL` | For email | Resend key, a sender on a verified domain, and the recipient |
 | `REPORT_TIMEZONE` | | IANA name such as `America/New_York`. Defaults to `UTC`. |
 
