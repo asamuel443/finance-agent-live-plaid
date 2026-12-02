@@ -9,13 +9,13 @@
     "scheduler": "node --env-file-if-exists=.env.local scheduler.js"
   },
   "dependencies": {
-    "next": "latest",
-    "react": "latest",
-    "react-dom": "latest",
-    "plaid": "latest",
-    "react-plaid-link": "latest",
-    "recharts": "latest",
-    "resend": "latest",
-    "node-cron": "latest"
+    "next": "^16.4.6",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "plaid": "^52.0.0",
+    "react-plaid-link": "^5.0.0",
+    "recharts": "^3.11.3",
+    "resend": "^6.41.0",
+    "node-cron": "^4.6.0"
   }
 }
