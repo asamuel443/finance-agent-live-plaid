@@ -1,138 +1,191 @@
 # Finance Agent
 
-A personal finance dashboard you run on your own computer. It connects to your bank through [Plaid](https://plaid.com), sorts your spending into **Needs** and **Wants**, and shows how you're doing against the **50/30/20 rule** (50% needs, 30% wants, 20% savings). You can also have it email you a summary every evening.
+**A personal budgeting dashboard that pulls live transactions from your bank through Plaid, sorts every purchase into needs, wants or transfers, and scores your spending against the 50/30/20 rule.** It can also email you a summary every evening.
 
-Nothing is hosted anywhere. Your bank connection and transactions are stored in a local file on your machine.
+[![CI](https://github.com/asamuel443/finance-agent-live-plaid/actions/workflows/ci.yml/badge.svg)](https://github.com/asamuel443/finance-agent-live-plaid/actions/workflows/ci.yml)
+![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6)
+![Next.js](https://img.shields.io/badge/Next.js-16-000000)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-## How the numbers work
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/dashboard-dark.png">
+  <img alt="Dashboard showing income, needs, wants and savings for the last 30 days, a chart comparing the split with 50/30/20, spending by category, and spending over time" src="docs/dashboard-light.png">
+</picture>
 
-- **Income** is your annual *take-home* pay (after tax), spread evenly over the period you pick: `annual take-home × days ÷ 365`.
-- **Needs** and **Wants** are what you actually spent in that period, by category.
-- **Savings** is whatever is left: `income − needs − wants`. You don't have to move money into a savings account for it to count.
-- If Savings is negative, you spent more than you earned for that period.
+<sub>Demo mode with generated sample data.</sub>
 
-## What you'll need
+## What it does
 
-- **Node.js 22.9 or newer.** Check with `node --version`.
-- **A Plaid account.** It's free to sign up at [dashboard.plaid.com](https://dashboard.plaid.com). Your keys are under *Developers → Keys*.
-- **A Resend account** (optional, only for the daily email). It's free at [resend.com](https://resend.com). You'll need an API key and a sender address on a domain you've verified with Resend.
+The 50/30/20 rule says to spend about 50% of take-home pay on needs, 30% on wants, and save 20%. Banking apps show what you spent, but not how that compares with what you earned over the same stretch of time. Finance Agent does that comparison for any period, from today to the last year.
 
-## Setup
+- **Live bank data** via [Plaid](https://plaid.com), synced incrementally so each refresh fetches only what changed.
+- **Automatic categorization** into Need, Want or Ignore (transfers), with manual overrides that survive later syncs.
+- **Period math:** annual take-home pay is prorated to the selected window, and savings is whatever is left after needs and wants.
+- **Dashboard:** summary cards, your split vs. the 50/30/20 target, top spending categories, a spending trend, and an editable transactions table. Light and dark themes are both supported.
+- **Daily email report** at 8 PM in your timezone, sent through [Resend](https://resend.com).
+- **Demo mode:** with no API keys configured, the app runs on a year of realistic generated data.
 
-### 1. Install
+## Try it in under a minute
+
+You need Node.js 22.9 or newer. No API keys are required:
 
 ```bash
 git clone https://github.com/asamuel443/finance-agent-live-plaid.git
 cd finance-agent-live-plaid
 npm install
-```
-
-### 2. Configure
-
-```bash
-cp .env.example .env.local
-```
-
-Open `.env.local` and fill it in:
-
-| Variable | Required | What it is |
-|---|---|---|
-| `PLAID_CLIENT_ID` | Yes | Your Plaid client ID |
-| `PLAID_SECRET` | Yes | The Plaid secret for the environment below. Sandbox and production have different secrets. |
-| `PLAID_ENV` | Yes | `sandbox` (fake banks, for testing) or `production` (your real bank) |
-| `ANNUAL_TAKE_HOME` | Yes | Your yearly take-home pay, e.g. `60000` |
-| `RESEND_API_KEY` | For email | Your Resend API key |
-| `REPORT_FROM_EMAIL` | For email | Sender address on your Resend-verified domain |
-| `REPORT_TO_EMAIL` | For email | Where the daily report should go |
-| `REPORT_TIMEZONE` | For email | Your timezone, e.g. `America/New_York`. Defaults to `UTC`. |
-
-`.env.local` is in `.gitignore`. Never commit it or paste its contents anywhere.
-
-### 3. Try it with test data first
-
-Leave `PLAID_ENV=sandbox` and use your **sandbox** secret. Then run:
-
-```bash
 npm run dev
 ```
 
-Open http://localhost:3000 and click **Connect Bank**. In the Plaid window, pick any bank and log in with Plaid's test credentials:
+Open http://localhost:3000. With no Plaid keys configured, the app starts in demo mode.
 
-- Username: `user_good`
-- Password: `pass_good`
+## Architecture
 
-You should see fake transactions fill the dashboard.
+```mermaid
+flowchart LR
+    subgraph Browser
+        UI[Dashboard<br/>React + Recharts]
+        Link[Plaid Link]
+    end
 
-### 4. Connect your real bank
+    subgraph Server["Next.js route handlers"]
+        TX["/api/transactions"]
+        CL["/api/transactions/classify"]
+        LT["/api/plaid/link-token"]
+        EX["/api/plaid/exchange"]
+        RP["/api/report"]
+    end
 
-1. In the Plaid dashboard, request **production** access with the *Transactions* product enabled.
-2. In `.env.local`, set `PLAID_ENV=production` and swap in your **production** secret.
-3. Delete `data/state.json` to forget the test connection.
-4. Restart `npm run dev` and click **Connect Bank** again.
+    subgraph Core["lib/ (pure, unit-tested)"]
+        SY[sync] --> CA[categorize]
+        FI[finance]
+        RE[report] --> FI
+        DE[demo] --> SY
+    end
 
-You log in to your bank inside Plaid's own window. This app never sees your bank username or password.
+    Store[(data/state.json)]
+    Plaid[(Plaid API)]
+    Resend[(Resend)]
+    Cron[scheduler<br/>8 PM daily]
 
-## Using the dashboard
+    UI --> TX & CL
+    UI --> LT --> Plaid
+    Link -- public token --> EX -- access token --> Store
+    TX --> SY -- Transactions Sync --> Plaid
+    SY --> Store
+    UI -. period math .-> FI
+    Cron --> RP --> RE
+    RP --> Resend
+```
 
-- **Period picker:** view the last 1, 7, 30, 90 or 180 days, or the last year.
-- **Summary cards:** income for the period, Needs, Wants and Savings, each compared with its 50/30/20 target.
-- **Charts:** actual vs. 50/30/20, an allocation pie, the top 10 spending categories, and spending per day.
-- **Transactions table:** every purchase in the period. Change any row to *Need*, *Want* or *Ignore* and the app remembers your choice from then on.
-- **Refresh:** pulls new transactions from your bank.
+The business logic lives in `lib/` as small, pure functions: categorizing a transaction, applying a sync page, and computing a period summary. The API routes are thin wrappers around them, which keeps the core testable without a server, a browser or a Plaid account.
 
-### How transactions are sorted automatically
+### Connecting a bank
 
-Each purchase is matched against keyword lists in `lib/categorize.js`, checked in this order:
+1. The browser asks `/api/plaid/link-token` for a short-lived Link token.
+2. Plaid Link opens, and you sign in to your bank inside Plaid's own window. This app never sees your bank credentials.
+3. Link returns a one-time `public_token`, which the server exchanges for a long-lived `access_token`.
+4. The access token is stored server-side only and never sent to the browser.
 
-1. **Ignore:** transfers and payment apps (Zelle, Venmo, PayPal, Cash App, "transfer", "autopay"). These aren't counted as spending. Note that this also hides real spending you pay this way, such as paying a friend back on Venmo or a bill on autopay, so you may want to reclassify those.
-2. **Need:** rent, utilities, groceries, gas, pharmacy, medical, insurance, phone and similar.
-3. **Want:** restaurants, coffee, delivery, streaming, shopping, travel and similar.
-4. Otherwise, Plaid's own category is used. Anything still unmatched counts as a **Want**.
+### Syncing transactions
 
-Money coming in (paychecks, refunds) is left out of spending. Edit the lists in `lib/categorize.js` to fit your habits.
+`lib/sync.ts` uses Plaid's [Transactions Sync](https://plaid.com/docs/api/products/transactions/#transactionssync) endpoint. It keeps a cursor, pages through added, modified and removed transactions until `has_more` is false, and saves the new cursor. Each refresh fetches only what changed since the last one. When a pending charge posts, Plaid replaces it with a new transaction under a new ID, so any manual override is carried over from the pending version.
+
+## Design decisions
+
+**Savings is a residual, not a transfer.** Savings is defined as `income − needs − wants` for the period, so it doesn't depend on moving money into a savings account. Money that stays in checking still counts.
+
+**Rules first, then Plaid, then your overrides.** Categorization checks merchant keywords before Plaid's own category. Plaid's categories describe *what* something is (Food and drink), not whether it's essential: groceries are a need, but restaurants are a want. Keywords are matched as whole words after normalizing punctuation, so "bar" doesn't match "Barrett Dental" and "rent" doesn't match "Current Bistro". The test suite covers both cases. Manual overrides are stored separately from transaction data, so a later sync can never overwrite them.
+
+**Dates are calendar dates in a specific timezone.** A naive `new Date().toISOString()` gives the UTC date. At 8 PM in New York that's already tomorrow, so an evening report would have covered the wrong day. Dates are now computed in the configured timezone, and date math uses UTC midnight so daylight-saving changes can't skip or repeat a day. Tests pin down both behaviors.
+
+**Demo mode uses the real pipeline.** Sample transactions are generated as Plaid-shaped objects and pass through the same `toTransaction` and `classify` code as real data, so the demo also exercises the categorization rules. The generator is seeded, so the data is the same on every load.
+
+**Local JSON storage, on purpose.** This is a single-user app that runs on your own machine, so a database would add setup without adding value. Writes are atomic (temp file + rename) so a crash can't corrupt the saved access token, and the file is readable only by your user account. Multi-user support would need a real database; see the roadmap.
+
+## Testing
+
+```bash
+npm test           # 39 unit tests (Vitest)
+npm run typecheck  # TypeScript, strict mode
+npm run build      # production build
+```
+
+GitHub Actions runs all three on every push and pull request.
+
+| Area | What's covered |
+|---|---|
+| Categorization | Rule order, whole-word matching, punctuation normalization, Plaid fallback, overrides |
+| Finance math | Prorating income, period boundaries, refunds excluded, negative savings, no-income edge case, category roll-up, weekly bucketing |
+| Dates | Month/leap-year boundaries, daylight-saving changes, timezone-correct "today" |
+| Plaid sync | Pagination and cursor handoff, modifications, removals, overrides kept across updates and pending-to-posted replacement, no input mutation (with a fake Plaid client) |
+| Report and email | Day filtering, HTML escaping of merchant names, empty-day message, deterministic demo data |
+
+## Connecting a real bank
+
+1. Create a free account at [dashboard.plaid.com](https://dashboard.plaid.com) and copy your client ID and sandbox secret from *Developers → Keys*.
+2. Copy the env template and fill in the keys:
+
+   ```bash
+   cp .env.example .env.local
+   ```
+
+3. Run `npm run dev`, click **Connect bank**, pick any bank, and log in with Plaid's test credentials `user_good` / `pass_good`.
+4. To use your real bank, request production access with the *Transactions* product in the Plaid dashboard. Then set `PLAID_ENV=production`, swap in your production secret, delete `data/state.json`, and connect again.
+
+| Variable | Required | Description |
+|---|---|---|
+| `PLAID_CLIENT_ID`, `PLAID_SECRET` | For live data | Plaid credentials. If either is blank, the app runs in demo mode. |
+| `PLAID_ENV` | | `sandbox` (default) or `production` |
+| `ANNUAL_TAKE_HOME` | Yes | Yearly pay after tax. Demo mode defaults to 60,000. |
+| `RESEND_API_KEY`, `REPORT_FROM_EMAIL`, `REPORT_TO_EMAIL` | For email | Resend key, a sender on a verified domain, and the recipient |
+| `REPORT_TIMEZONE` | | IANA name such as `America/New_York`. Defaults to `UTC`. |
 
 ## Daily email report
 
-Every day at 8:00 PM in your `REPORT_TIMEZONE`, the scheduler pulls the latest transactions and emails you that day's Needs, Wants and Savings along with a list of purchases.
-
-It needs the app running, so use two terminals:
-
 ```bash
-# Terminal 1
-npm run dev
-
-# Terminal 2
-npm run scheduler
+npm run dev        # terminal 1
+npm run scheduler  # terminal 2
 ```
 
-The scheduler reads `.env.local` on its own. Both terminals must stay open; if your computer is asleep at 8 PM, that day's report is skipped.
+At 8 PM in `REPORT_TIMEZONE`, the scheduler calls `POST /api/report`. The server syncs the latest transactions, builds the day's summary and emails it. To trigger a report immediately:
 
-To test the email without waiting, open http://localhost:3000/api/report while the app is running. The response ends with an `email` field showing whether it sent, or why it didn't.
+```bash
+curl -X POST http://localhost:3000/api/report
+```
 
-## How it works
+The response includes an `email` field showing whether it was sent, or why not.
 
-1. The browser asks the server (`/api/plaid/create-link-token`) to start a Plaid connection.
-2. Plaid's window opens and you log in to your bank there.
-3. Plaid gives the browser a short-lived `public_token`, which it sends to `/api/plaid/exchange`.
-4. The server trades that for a long-lived `access_token` and saves it in `data/state.json`.
-5. `/api/transactions` (used by the dashboard) and `/api/report` (used by the scheduler) both call Plaid's Transactions Sync to fetch new, changed and removed transactions since the last sync.
-6. Each transaction is labeled Need, Want or Ignore, and your manual changes always win.
+## Project structure
 
-| File | Purpose |
-|---|---|
-| `app/page.js` | The dashboard |
-| `app/api/*` | Server endpoints |
-| `lib/sync.js` | Fetches transactions from Plaid |
-| `lib/categorize.js` | Need / Want / Ignore rules |
-| `lib/finance.js` | The 50/30/20 math |
-| `lib/email.js` | The daily email |
-| `scheduler.js` | Triggers the daily report at 8 PM |
+```
+app/
+  components/        Dashboard UI: cards, charts, transactions table, Plaid Link button
+  api/               Route handlers (thin wrappers around lib/)
+lib/
+  categorize.ts      Need / Want / Ignore rules
+  finance.ts         Period math, summaries, category and trend aggregation
+  sync.ts            Plaid Transactions Sync
+  transactions.ts    Data source: Plaid when configured, demo data otherwise
+  report.ts          Daily report
+  email.ts           Report email rendering and delivery
+  demo.ts            Seeded sample-data generator
+  state.ts           Local persistence
+tests/               Vitest unit tests
+scripts/scheduler.mjs  8 PM cron job
+```
+
+## Roadmap
+
+- Encrypted token storage and authentication, so it can be safely hosted
+- SQLite storage and support for multiple linked accounts
+- Month-over-month comparison and per-category budgets
+- User-editable categorization rules in the UI instead of in code
+- Plaid webhooks to sync as soon as new transactions post, instead of on page load
 
 ## Security
 
-This is built for **personal use on your own machine only**.
+Finance Agent is built to run on your own machine for a single user. The Plaid access token is stored in `data/state.json` with owner-only permissions, and there's no login, so don't expose it to a network as-is. `.env.local` and `data/` are both in `.gitignore`.
 
-- The Plaid access token is stored unencrypted in `data/state.json`, which only your user account can read.
-- There's no login. Anyone who can reach `localhost:3000` can see your transactions.
-- Don't deploy it to a server or expose it to the internet as-is. Doing that safely would need encrypted token storage and authentication.
-- Never commit `.env.local` or `data/`. Both are already in `.gitignore`.
+## License
+
+[MIT](LICENSE)
