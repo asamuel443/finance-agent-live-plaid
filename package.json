@@ -1,0 +1,21 @@
+{
+  "name": "finance-agent",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "scheduler": "node --env-file-if-exists=.env.local scheduler.js"
+  },
+  "dependencies": {
+    "next": "latest",
+    "react": "latest",
+    "react-dom": "latest",
+    "plaid": "latest",
+    "react-plaid-link": "latest",
+    "recharts": "latest",
+    "resend": "latest",
+    "node-cron": "latest"
+  }
+}
