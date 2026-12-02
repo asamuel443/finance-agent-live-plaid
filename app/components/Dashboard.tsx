@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { inPeriod, localDate, spendingByCategory, spendingTrend, summarize } from "@/lib/finance";
 import { money } from "@/lib/format";
-import type { Classification, TransactionsResponse } from "@/lib/types";
+import type { Classification, Transaction, TransactionsResponse } from "@/lib/types";
 import AllocationChart from "./AllocationChart";
 import CategoryChart from "./CategoryChart";
 import ConnectBankButton from "./ConnectBankButton";
@@ -20,6 +20,30 @@ const PERIODS = [
   { days: 365, label: "Last year" }
 ];
 
+// In demo mode, a visitor's reclassifications are kept in their own browser.
+const DEMO_OVERRIDES_KEY = "finance-agent:demo-overrides";
+
+function readDemoOverrides(): Record<string, Classification> {
+  try {
+    return JSON.parse(localStorage.getItem(DEMO_OVERRIDES_KEY) ?? "{}");
+  } catch {
+    return {};
+  }
+}
+
+function saveDemoOverride(id: string, classification: Classification) {
+  try {
+    localStorage.setItem(DEMO_OVERRIDES_KEY, JSON.stringify({ ...readDemoOverrides(), [id]: classification }));
+  } catch {
+    // Storage unavailable (private mode): the change still applies for this visit.
+  }
+}
+
+function applyDemoOverrides(transactions: Transaction[]): Transaction[] {
+  const overrides = readDemoOverrides();
+  return transactions.map(t => (overrides[t.id] ? { ...t, classification: overrides[t.id] } : t));
+}
+
 export default function Dashboard() {
   const [data, setData] = useState<TransactionsResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -34,6 +58,7 @@ export default function Dashboard() {
       const res = await fetch("/api/transactions");
       const body = await res.json();
       if (!res.ok) throw new Error(body.error);
+      if (body.demo) body.transactions = applyDemoOverrides(body.transactions);
       setData(body);
       setAnnual(body.annualTakeHome);
     } catch (e) {
@@ -58,6 +83,10 @@ export default function Dashboard() {
   async function classify(id: string, classification: Classification) {
     const previous = data;
     setData(d => d && { ...d, transactions: d.transactions.map(t => (t.id === id ? { ...t, classification } : t)) });
+    if (data?.demo) {
+      saveDemoOverride(id, classification);
+      return;
+    }
     const res = await fetch("/api/transactions/classify", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
